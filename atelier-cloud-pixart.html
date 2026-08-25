@@ -501,7 +501,9 @@ let CL=null; // {id,tk,u,k}
 async function portailCloud(cfg){
   CL=cfg;
   try{const j=await rpc('client_suivi',{p_id:cfg.id,p_token:cfg.tk},{sburl:cfg.u,sbkey:cfg.k});
-    rendrePortail({id:j.id,c:j.client,p:j.projet,q:j.qte,dl:j.deadline,e:ETAPES.indexOf(j.etape),b:j.bat,img:j.batUrl||'',pdf:j.batPdf||'',liv:j.livraison,h:(j.hist||[]).map(h=>[h.t,h.m]),tel:reglages.tel,mail:reglages.mail,tk:cfg.tk});
+    let pdfUrl=j.batPdf||'';
+    if(!pdfUrl&&/\.jpg$/i.test(j.batUrl||'')){const c=j.batUrl.replace(/\.jpg$/i,'.pdf');try{const h=await fetch(c,{method:'HEAD'});if(h.ok)pdfUrl=c}catch(e){}}
+    rendrePortail({id:j.id,c:j.client,p:j.projet,q:j.qte,dl:j.deadline,e:ETAPES.indexOf(j.etape),b:j.bat,img:j.batUrl||'',pdf:pdfUrl,liv:j.livraison,h:(j.hist||[]).map(h=>[h.t,h.m]),tel:reglages.tel,mail:reglages.mail,tk:cfg.tk});
     $('portalBody').insertAdjacentHTML('beforeend','<p class="pfoot" style="margin-top:14px">Suivi en direct — actualisé toutes les 30 s</p>')}
   catch(e){$('vueAtelier').classList.add('hidden');$('vueClient').classList.remove('hidden');$('portalBody').innerHTML='<p>Lien de suivi invalide ou dossier supprimé.</p><p class="hint">'+esc(e.message)+'</p>'}
 }
