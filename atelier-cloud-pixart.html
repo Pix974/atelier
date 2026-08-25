@@ -260,7 +260,8 @@ textarea.in{min-height:70px;resize:vertical}
       <div class="row" style="margin-top:12px">
         <button class="btn primary" onclick="copier(document.getElementById('lienTxt').textContent)">Copier le lien</button>
         <a class="btn" id="lienWa" target="_blank">WhatsApp</a>
-        <a class="btn" id="lienMail">E-mail</a>
+        <a class="btn" id="lienMail">Gmail</a>
+        <button class="btn" id="lienCopyMsg">Copier le message</button>
         <a class="btn" id="lienOpen" target="_blank">Aperçu</a>
       </div>
       <p class="hint" id="lienWarn" style="margin-top:12px"></p>
@@ -429,7 +430,7 @@ function ouvrirLien(id){
   $('lienTxt').textContent=url;
   const msg=`Bonjour, voici le suivi de votre commande ${d.id} (${d.projet}) chez Pixart Pub 974 :\n${url}`;
   $('lienWa').href='https://wa.me/'+(d.contact||'').replace(/\D/g,'').replace(/^0/,'262')+'?text='+encodeURIComponent(msg);
-  $('lienMail').href='mailto:'+(/@/.test(d.contact||'')?d.contact:'')+'?subject='+encodeURIComponent('Suivi commande '+d.id+' — Pixart Pub 974')+'&body='+encodeURIComponent(msg);
+  $('lienMail').href='https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(/@/.test(d.contact||'')?d.contact:'')+'&su='+encodeURIComponent('Suivi commande '+d.id+' — Pixart Pub 974')+'&body='+encodeURIComponent(msg);$('lienMail').target='_blank';$('lienCopyMsg').onclick=()=>copier(msg);
   $('lienOpen').href=url;
   $('lienWarn').textContent=(!cloudOn()?'⚠ Cloud non configuré : lien figé (Réglages). ':'')+(!reglages.base?'⚠ Aucune URL publique définie dans Réglages : ce lien ne fonctionne que sur ce poste. ':'')+((d.batUrl||'').startsWith('data:')?'⚠ Image BAT importée en fichier : elle ne sera pas dans le lien. Utilisez une URL en ligne (Drive/Dropbox) pour que le client la voie.':'');
   $('mLien').classList.remove('hidden');
@@ -494,7 +495,7 @@ async function portailValider(ok){
     <div class="codebox">${esc(msg)}</div>
     <div class="btnrow" style="margin-top:10px">
       <a class="btn big wa" target="_blank" href="https://wa.me/${(p.tel||'').replace(/\D/g,'').replace(/^0/,'262')}?text=${encodeURIComponent(msg)}">Envoyer par WhatsApp</a>
-      <a class="btn big" href="mailto:${esc(p.mail)}?subject=${encodeURIComponent((ok?'BAT validé ':'Modification BAT ')+p.id)}&body=${encodeURIComponent(msg)}">Envoyer par e-mail</a>
+      <a class="btn big" target="_blank" href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(p.mail||'')}&su=${encodeURIComponent((ok?'BAT validé ':'Modification BAT ')+p.id)}&body=${encodeURIComponent(msg)}">Envoyer par e-mail</a>
       <button class="btn big" onclick="copier(${JSON.stringify(msg).replace(/"/g,'&quot;')})">Copier</button></div>`;
   document.querySelector('.btnrow').classList.add('hidden');$('pres').scrollIntoView({behavior:'smooth'});
 }
