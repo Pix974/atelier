@@ -330,7 +330,7 @@ const COULEURS=['#E8A317','#0EAD69','#1F6FEB','#7C3AED','#FF4A1C','#6B7280'];
 const LS='pixart_atelier_v2', LSR='pixart_atelier_reglages';
 
 let dossiers=JSON.parse(localStorage.getItem(LS)||'[]');
-let reglages=Object.assign({w3f:'935edcd8-83b0-4a38-8637-07c569b4b78b',sburl:'https://mhzuwbcmotldwnjathvi.supabase.co',sbkey:'sb_publishable_XX1QzeaHX9AB4EwAzLHUvw_R_Tn_7JC',akey:'',base:'https://pix974.github.io/atelier/atelier-cloud-pixart.html',ops:['Mikael','Audrey','Christopher'],mach:['Traceur / plotter','Impression UV','DTF','Laser','CNC fraisage','Impression 3D','Table de découpe','Pose'],tel:'',mail:''},JSON.parse(localStorage.getItem(LSR)||'{}'));
+let reglages=Object.assign({w3f:'',sburl:'https://mhzuwbcmotldwnjathvi.supabase.co',sbkey:'sb_publishable_XX1QzeaHX9AB4EwAzLHUvw_R_Tn_7JC',akey:'',base:'https://pix974.github.io/atelier/atelier-cloud-pixart.html',ops:['Mikael','Audrey','Christopher'],mach:['Traceur / plotter','Impression UV','DTF','Laser','CNC fraisage','Impression 3D','Table de découpe','Pose'],tel:'',mail:''},JSON.parse(localStorage.getItem(LSR)||'{}'));
 let filtreEtape='';
 
 const $=id=>document.getElementById(id);
@@ -483,10 +483,10 @@ async function chargerImageBat(inp){const f=inp.files[0];if(!f)return;$('batFile
 }
 async function uploadStorage(path,blob,type){return uploadStorageCfg(path,blob,type,reglages)}
 async function _uploadStorageOld(path,blob,type){const r=await fetch(reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/bat/'+path,{method:'POST',headers:{apikey:reglages.sbkey,Authorization:'Bearer '+reglages.sbkey,'Content-Type':type,'x-upsert':'true'},body:blob});if(!r.ok)throw new Error('upload : '+(await r.text()).slice(0,120));return reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/public/bat/'+path}
-async function notifierAtelier(p,ok,nom,comment){
+async function notifierAtelier(p,ok,nom,comment,sigUrl){
   if(!CL||!CL.w)return;
   const sujet=(ok?'✅ BAT SIGNÉ — ':'⚠️ MODIFICATION DEMANDÉE — ')+p.id+' · '+p.c;
-  const corps=[ok?'Le client a signé le bon à tirer.':'Le client demande une modification du BAT.','','Dossier : '+p.id,'Client : '+p.c,'Travail : '+p.p,'Signataire : '+(nom||'—'),'Date : '+new Date().toLocaleString('fr-FR'),comment?('Demande : '+comment):'','',ok?'Le dossier est passé en « À lancer » dans l\'atelier.':'Le dossier attend un nouveau BAT.'].filter(Boolean).join('\n');
+  const corps=[ok?'Le client a signé le bon à tirer.':'Le client demande une modification du BAT.','','Dossier : '+p.id,'Client : '+p.c,'Travail : '+p.p,'Signataire : '+(nom||'—'),'Date : '+new Date().toLocaleString('fr-FR'),comment?('Demande : '+comment):'','--- PIÈCES ---',sigUrl?('Signature du client : '+sigUrl):'',p.img?('Visuel BAT validé : '+p.img):'',p.pdf?('PDF complet : '+p.pdf):'',('Portail de suivi : '+location.href),'',ok?'Le dossier est passé en « À lancer » dans l\'atelier.':'Le dossier attend un nouveau BAT.'].filter(Boolean).join('\n');
   try{await fetch('https://api.web3forms.com/submit',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({access_key:CL.w,subject:sujet,from_name:'Portail client Pixart',name:nom||p.c,email:CL.m||'noreply@pixart.re',message:corps})})}catch(e){}
 }
 let sigTrace=false;
@@ -597,7 +597,7 @@ async function portailValider(ok){
       if(ok){const blob=await new Promise(r=>document.getElementById('sigPad').toBlob(r,'image/png'));
         sigUrl=await uploadStorageCfg(`${p.id}/signature-${Date.now()}.png`,blob,'image/png',{sburl:CL.u,sbkey:CL.k});}
       await rpc('client_repondre',{p_id:CL.id,p_token:CL.tk,p_ok:ok,p_nom:$('pn').value.trim(),p_comment:ok?sigUrl:$('pcm').value.trim()},{sburl:CL.u,sbkey:CL.k});
-      await notifierAtelier(p,ok,$('pn').value.trim(),ok?'':$('pcm').value.trim());
+      await notifierAtelier(p,ok,$('pn').value.trim(),ok?'':$('pcm').value.trim(),sigUrl);
       toast(ok?'BAT signé, merci !':'Demande transmise à l\'atelier');portailCloud(CL)}
     catch(e){btns.forEach(x=>x.disabled=false);alert('Envoi impossible : '+e.message)}
     return;
