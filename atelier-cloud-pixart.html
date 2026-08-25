@@ -249,8 +249,8 @@ textarea.in{min-height:70px;resize:vertical}
       <div class="sect">BAT</div>
       <div class="grid">
         <div><label class="f">Statut BAT</label><select id="f_bat" class="in"><option>En attente</option><option>Validé</option><option>Refusé</option><option>Sans BAT</option></select></div>
-        <div><label class="f">Image BAT (fichier)</label><input type="file" accept="image/*" class="in" onchange="chargerImageBat(this)"><div class="hint">Compressée automatiquement. Pour le lien client, préférez une URL en ligne.</div></div>
-        <div class="full"><label class="f">URL image BAT (Drive, Dropbox, site…)</label><input id="f_baturl" class="in" placeholder="https://…" oninput="previewBat()"><img id="f_batprev" class="thumb hidden" alt=""></div>
+        <div><label class="f">Fichier BAT (PDF, JPG, PNG)</label><input type="file" accept="image/*,.pdf,application/pdf" class="in" onchange="chargerImageBat(this)"><div class="hint" id="batFileHint">PDF : la 1ʳᵉ page sert d'aperçu, le PDF complet est joint pour le client.</div></div>
+        <div class="full"><label class="f">ou URL image BAT (Drive, Dropbox, site…)</label><input id="f_baturl" class="in" placeholder="https://…" oninput="previewBat()"><img id="f_batprev" class="thumb hidden" alt=""><div id="f_batpdf" class="hint hidden"></div></div>
       </div>
       <div class="sect">Notes atelier (internes)</div>
       <textarea id="f_notes" class="in" placeholder="Matière, découpe, pose, remarques…"></textarea>
@@ -353,8 +353,8 @@ const b64e=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/
 const b64d=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
 
 function payloadClient(d){
-  const img=(d.batUrl||'').startsWith('http')?d.batUrl:'';
-  return {id:d.id,c:d.client,p:d.projet,q:d.qte,dl:d.deadline,e:ETAPES.indexOf(d.etape),b:d.bat,img,liv:d.livraison,
+  const img=(d.batUrl||'').startsWith('http')?d.batUrl:'';const pdf=d.batPdf||'';
+  return {id:d.id,c:d.client,p:d.projet,q:d.qte,dl:d.deadline,e:ETAPES.indexOf(d.etape),b:d.bat,img,pdf,liv:d.livraison,
     h:(d.hist||[]).filter(h=>h.pub).map(h=>[h.t,h.m]),tel:reglages.tel,mail:reglages.mail,tk:d.token};
 }
 function lienClient(d){const base=reglages.base||location.href.split('#')[0];
@@ -429,10 +429,10 @@ function changerEtape(id,e){const d=dossiers.find(x=>x.id===id);if(!d)return;d.e
 function supprimer(id){if(confirm('Supprimer le dossier '+id+' ?')){dossiers=dossiers.filter(d=>d.id!==id);save();cloudDelete(id)}}
 
 /* =================== FICHE OF =================== */
-let imgTemp='';
+let imgTemp='',pdfTemp=null,pdfKeep='';
 function fillSel(id,arr,val){$(id).innerHTML=arr.map(o=>`<option ${o===val?'selected':''}>${esc(o)}</option>`).join('')}
 function ouvrirFiche(id){
-  const d=id?dossiers.find(x=>x.id===id):null;imgTemp='';
+  const d=id?dossiers.find(x=>x.id===id):null;imgTemp='';pdfTemp=null;pdfKeep=d?.batPdf||'';
   $('ficheTitre').textContent=d?d.id+' — '+d.client:'Nouvel ordre de fabrication';
   $('f_id').value=d?d.id:'';
   ['client','contact','projet','qte','ref','deadline','notes','baturl'].forEach(k=>$('f_'+k).value=d?(d[k==='baturl'?'batUrl':k]||''):'');
@@ -443,17 +443,41 @@ function ouvrirFiche(id){
   if(d)$('f_hist').innerHTML=(d.hist||[]).slice().reverse().map(h=>`<li><time>${fdt(h.t)}</time><span>${esc(h.m)}</span></li>`).join('');
   $('mFiche').classList.remove('hidden');
 }
-function previewBat(){const u=imgTemp||$('f_baturl').value;const p=$('f_batprev');p.src=u||'';p.classList.toggle('hidden',!u)}
-function chargerImageBat(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=e=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');const s=Math.min(1,1000/Math.max(im.width,im.height));c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);imgTemp=c.toDataURL('image/jpeg',.78);$('f_baturl').value='';previewBat()};im.src=e.target.result};r.readAsDataURL(f)}
-function enregistrerFiche(){
+function previewBat(){const u=imgTemp||$('f_baturl').value;const p=$('f_batprev');p.src=u||'';p.classList.toggle('hidden',!u);
+  const pp=$('f_batpdf');const pdf=pdfTemp?pdfTemp.name:pdfKeep;pp.classList.toggle('hidden',!pdf);pp.innerHTML=pdf?'📄 PDF joint : '+(pdfTemp?esc(pdfTemp.name)+' (à envoyer)':`<a href="${esc(pdfKeep)}" target="_blank">ouvrir</a>`)+' <button class="btn sm" onclick="pdfTemp=null;pdfKeep=\'\';previewBat()">retirer</button>':''}
+function compresser(im){const c=document.createElement('canvas');const s=Math.min(1,1400/Math.max(im.width,im.height));c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82)}
+let pdfjsReady=null;
+function chargerPdfjs(){if(pdfjsReady)return pdfjsReady;pdfjsReady=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';sc.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok()};sc.onerror=ko;document.head.appendChild(sc)});return pdfjsReady}
+async function chargerImageBat(inp){const f=inp.files[0];if(!f)return;$('batFileHint').textContent='Chargement…';
+  try{
+    if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
+      await chargerPdfjs();const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;const page=await pdf.getPage(1);
+      const vp0=page.getViewport({scale:1});const sc=1400/Math.max(vp0.width,vp0.height);const vp=page.getViewport({scale:sc});
+      const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+      imgTemp=c.toDataURL('image/jpeg',.82);pdfTemp=f;pdfKeep='';$('batFileHint').textContent=`PDF ${pdf.numPages} page(s) — aperçu de la page 1 généré.`;
+    }else{
+      const im=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=URL.createObjectURL(f)});imgTemp=compresser(im);$('batFileHint').textContent='Image prête.';
+    }
+    $('f_baturl').value='';previewBat();
+  }catch(e){$('batFileHint').textContent='Fichier illisible : '+e.message}
+}
+async function uploadStorage(path,blob,type){const r=await fetch(reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/bat/'+path,{method:'POST',headers:{apikey:reglages.sbkey,Authorization:'Bearer '+reglages.sbkey,'Content-Type':type,'x-upsert':'true'},body:blob});if(!r.ok)throw new Error('upload : '+(await r.text()).slice(0,120));return reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/public/bat/'+path}
+function dataUrlToBlob(u){const [h,b]=u.split(',');const bin=atob(b);const a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:h.match(/:(.*?);/)[1]})}
+async function enregistrerFiche(){
   const v=k=>$('f_'+k).value.trim();
   if(!v('client')||!v('projet'))return alert('Client et travail à réaliser sont obligatoires.');
   let d=dossiers.find(x=>x.id===v('id'));const neuf=!d;
   if(neuf){d={id:nextId(),cree:now(),token:Math.random().toString(36).slice(2,8).toUpperCase(),hist:[]};dossiers.push(d);log(d,'Dossier créé');d.hist[0].pub=true}
   const old={etape:d.etape,bat:d.bat};
   Object.assign(d,{client:v('client'),contact:v('contact'),projet:v('projet'),qte:v('qte'),ref:v('ref'),deadline:v('deadline'),prio:$('f_prio').value,op:$('f_op').value,machine:$('f_machine').value,etape:$('f_etape').value,livraison:$('f_livraison').value,bat:$('f_bat').value,notes:v('notes')});
-  if(imgTemp)d.batUrl=imgTemp;else if(v('baturl'))d.batUrl=v('baturl');else if(!imgTemp&&!v('baturl')&&!(d.batUrl||'').startsWith('data:'))d.batUrl='';
-  if(cloudOn()&&(d.batUrl||'').startsWith('data:')&&d.batUrl.length>400000)return alert('Image BAT trop lourde pour le cloud (max ~400 Ko). Utilisez une URL en ligne.');
+  try{
+    if(imgTemp){
+      if(cloudOn()){toast('Envoi du BAT…');const stamp=Date.now();d.batUrl=await uploadStorage(`${d.id}/bat-${stamp}.jpg`,dataUrlToBlob(imgTemp),'image/jpeg');
+        if(pdfTemp)d.batPdf=await uploadStorage(`${d.id}/bat-${stamp}.pdf`,pdfTemp,'application/pdf');else if(!pdfKeep)d.batPdf='';}
+      else{d.batUrl=imgTemp;if(pdfTemp)alert('Sans cloud, le PDF ne peut pas être joint (seul l\'aperçu est conservé).');}
+    }else if(v('baturl'))d.batUrl=v('baturl');else if(!(d.batUrl||'').startsWith('data:'))d.batUrl='';
+    if(!pdfTemp&&!pdfKeep)d.batPdf='';
+  }catch(e){return alert('Fichier BAT : '+e.message)}
   if(!neuf&&old.etape!==d.etape){log(d,'Étape → '+d.etape);d.hist[d.hist.length-1].pub=true}
   if(!neuf&&old.bat!==d.bat){log(d,'BAT → '+d.bat);d.hist[d.hist.length-1].pub=true}
   save();fermer('mFiche');toast(neuf?d.id+' créé':'Enregistré');cloudPush(d);
@@ -468,7 +492,7 @@ function ouvrirLien(id){
   $('lienWa').href='https://wa.me/'+(d.contact||'').replace(/\D/g,'').replace(/^0/,'262')+'?text='+encodeURIComponent(msg);
   $('lienMail').href='https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(/@/.test(d.contact||'')?d.contact:'')+'&su='+encodeURIComponent('Suivi commande '+d.id+' — Pixart Pub 974')+'&body='+encodeURIComponent(msg);$('lienMail').target='_blank';$('lienCopyMsg').onclick=()=>copier(msg);
   $('lienOpen').href=url;
-  $('lienWarn').textContent=(!cloudOn()?'⚠ Cloud non configuré : lien figé (Réglages). ':'')+(!reglages.base?'⚠ Aucune URL publique définie dans Réglages : ce lien ne fonctionne que sur ce poste. ':'')+((d.batUrl||'').startsWith('data:')?'⚠ Image BAT importée en fichier : elle ne sera pas dans le lien. Utilisez une URL en ligne (Drive/Dropbox) pour que le client la voie.':'');
+  $('lienWarn').textContent=(!cloudOn()?'⚠ Cloud non configuré : lien figé (Réglages). ':'')+(!reglages.base?'⚠ Aucune URL publique définie dans Réglages : ce lien ne fonctionne que sur ce poste. ':'')+((d.batUrl||'').startsWith('data:')?'⚠ Image BAT locale : elle ne sera pas dans le lien tant que le cloud n\'est pas configuré.':'');
   $('mLien').classList.remove('hidden');
 }
 
@@ -477,7 +501,7 @@ let CL=null; // {id,tk,u,k}
 async function portailCloud(cfg){
   CL=cfg;
   try{const j=await rpc('client_suivi',{p_id:cfg.id,p_token:cfg.tk},{sburl:cfg.u,sbkey:cfg.k});
-    rendrePortail({id:j.id,c:j.client,p:j.projet,q:j.qte,dl:j.deadline,e:ETAPES.indexOf(j.etape),b:j.bat,img:j.batUrl||'',liv:j.livraison,h:(j.hist||[]).map(h=>[h.t,h.m]),tel:reglages.tel,mail:reglages.mail,tk:cfg.tk});
+    rendrePortail({id:j.id,c:j.client,p:j.projet,q:j.qte,dl:j.deadline,e:ETAPES.indexOf(j.etape),b:j.bat,img:j.batUrl||'',pdf:j.batPdf||'',liv:j.livraison,h:(j.hist||[]).map(h=>[h.t,h.m]),tel:reglages.tel,mail:reglages.mail,tk:cfg.tk});
     $('portalBody').insertAdjacentHTML('beforeend','<p class="pfoot" style="margin-top:14px">Suivi en direct — actualisé toutes les 30 s</p>')}
   catch(e){$('vueAtelier').classList.add('hidden');$('vueClient').classList.remove('hidden');$('portalBody').innerHTML='<p>Lien de suivi invalide ou dossier supprimé.</p><p class="hint">'+esc(e.message)+'</p>'}
 }
@@ -488,7 +512,7 @@ function rendrePortail(p){
   let batHtml='';
   if(p.b!=='Sans BAT'){
     batHtml=`<div class="sect">Votre maquette (BAT)</div>
-    <div class="batbox">${p.img?`<a href="${esc(p.img)}" target="_blank"><img src="${esc(p.img)}" alt="BAT"></a>`:'<p style="margin:0;color:var(--mute)">Le visuel vous a été transmis séparément (e-mail / WhatsApp).</p>'}</div>`;
+    <div class="batbox">${p.img?`<a href="${esc(p.pdf||p.img)}" target="_blank"><img src="${esc(p.img)}" alt="BAT"></a>`:'<p style="margin:0;color:var(--mute)">Le visuel vous a été transmis séparément (e-mail / WhatsApp).</p>'}${p.pdf?`<div style="margin-top:10px"><a class="btn" target="_blank" href="${esc(p.pdf)}">📄 Ouvrir le PDF complet</a></div>`:''}</div>`;
     if(batOuvert){
       batHtml+=`<div class="check"><input type="checkbox" id="pc"><label for="pc">Je valide l'orthographe, les dimensions, les couleurs et les quantités de ce visuel. Après validation, la fabrication est lancée et aucune modification n'est possible.</label></div>
       <div style="margin-bottom:10px"><label class="f">Votre nom</label><input id="pn" class="in" placeholder="Nom / société"></div>
