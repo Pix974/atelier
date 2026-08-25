@@ -42,6 +42,17 @@ header.top{background:var(--ink);color:#fff;padding:18px 28px;display:flex;justi
 
 main{max-width:1400px;margin:0 auto;padding:22px 24px 60px}
 
+/* ---------- Alertes retard ---------- */
+.alertbar{border:2px solid var(--red);background:#FFF1EF;border-radius:8px;padding:12px 16px;margin-bottom:16px}
+.alertbar h3{margin:0 0 8px;font-family:var(--cond);font-size:20px;letter-spacing:.04em;text-transform:uppercase;color:var(--red);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.alertbar h3 .btn{font-family:var(--body);font-size:12px;text-transform:none;letter-spacing:0}
+.alertbar ul{list-style:none;margin:0;padding:0}
+.alertbar li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px dashed #F1C6C0;font-size:13px}
+.alertbar li .tag{font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;background:var(--red);color:#fff}
+.alertbar li .tag.soon{background:var(--orange)}
+.alertbar li .who{color:var(--mute)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(217,48,37,.35)}50%{box-shadow:0 0 0 8px rgba(217,48,37,0)}}
+.alertbar{animation:pulse 2.4s infinite}
 /* ---------- Stats = pipeline ---------- */
 .pipeline{display:grid;grid-template-columns:repeat(6,1fr);gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;margin-bottom:20px}
 .pipe{padding:12px 14px;border-right:1px solid var(--line);cursor:pointer;position:relative;transition:background .15s}
@@ -175,6 +186,7 @@ textarea.in{min-height:70px;resize:vertical}
 </header>
 
 <main>
+  <div id="alertBar" class="alertbar hidden"></div>
   <section class="pipeline" id="pipeline"></section>
 
   <div class="filters">
@@ -351,6 +363,7 @@ function lienClient(d){const base=reglages.base||location.href.split('#')[0];
 
 /* =================== RENDU ATELIER =================== */
 function rendre(){
+  alertesRetard();
   // pipeline
   const counts=ETAPES.map(e=>dossiers.filter(d=>d.etape===e).length);
   $('pipeline').innerHTML=ETAPES.map((e,i)=>`<div class="pipe ${filtreEtape===e?'active':''}" style="--c:${COULEURS[i]}" onclick="filtreEtape=filtreEtape==='${e}'?'':'${e}';rendre()">
@@ -389,6 +402,29 @@ function rendre(){
   }).join('');
 }
 
+/* =================== ALERTES RETARD =================== */
+function retards(){const today=new Date();today.setHours(0,0,0,0);return dossiers.filter(d=>d.deadline&&d.etape!==ETAPES[5]).map(d=>({d,days:Math.round((new Date(d.deadline)-today)/864e5)})).filter(x=>x.days<=1).sort((a,b)=>a.days-b.days)}
+function msgRelance(d,days){return days<0?`Bonjour, point sur la commande ${d.id} (${d.projet}) : la date prévue (${fd(d.deadline)}) est dépassée de ${-days} j. Étape actuelle : ${d.etape}. Merci de relancer.`:`Bonjour, rappel : la commande ${d.id} (${d.projet}) est attendue ${days===0?"aujourd'hui":'demain'} (${fd(d.deadline)}). Étape actuelle : ${d.etape}.`}
+function alertesRetard(){
+  const bar=$('alertBar');if(!bar)return;const L=retards();
+  if(!L.length){bar.classList.add('hidden');document.title='Atelier Pixart Pub 974 — Suivi cloud & BAT';return}
+  const nb=L.filter(x=>x.days<0).length;document.title=(nb?`(${nb} retard${nb>1?'s':''}) `:'')+'Atelier Pixart Pub 974';
+  const notifBtn=('Notification' in window)&&Notification.permission!=='granted'?'<button class="btn sm" onclick="activerNotifs()">🔔 Activer les notifications</button>':'';
+  bar.innerHTML=`<h3>⚠ ${nb} en retard · ${L.length-nb} à livrer aujourd'hui / demain ${notifBtn}</h3><ul>${L.map(({d,days})=>{
+    const tel=(d.contact||'').replace(/\D/g,'');const mail=/@/.test(d.contact||'')?d.contact:'';const m=encodeURIComponent(msgRelance(d,days));
+    return `<li><span class="tag ${days<0?'':'soon'}">${days<0?'RETARD '+(-days)+' j':days===0?"AUJOURD'HUI":'DEMAIN'}</span><b>${d.id}</b> ${esc(d.client)} <span class="who">— ${esc(d.projet)} · ${esc(d.op||'sans opérateur')} · ${esc(d.etape)}</span>
+      <span class="row" style="margin-left:auto"><button class="btn sm" onclick="ouvrirFiche('${d.id}')">Ouvrir</button>${tel?`<a class="btn sm" target="_blank" href="https://wa.me/${tel.replace(/^0/,'262')}?text=${m}">WhatsApp</a>`:''}${mail?`<a class="btn sm" target="_blank" href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(mail)}&su=${encodeURIComponent('Commande '+d.id)}&body=${m}">Gmail</a>`:''}<button class="btn sm" onclick="copier(${JSON.stringify(msgRelance(d,days)).replace(/"/g,'&quot;')})">Copier relance</button></span></li>`}).join('')}</ul>`;
+  bar.classList.remove('hidden');
+}
+function activerNotifs(){Notification.requestPermission().then(p=>{if(p==='granted'){toast('Notifications activées');notifierRetards(true);rendre()}})}
+function notifierRetards(force){
+  if(!('Notification' in window)||Notification.permission!=='granted')return;
+  const L=retards();if(!L.length)return;const key=L.map(x=>x.d.id+':'+x.days).join('|');
+  if(!force&&sessionStorage.getItem('pixart_notif')===key)return;sessionStorage.setItem('pixart_notif',key);
+  const nb=L.filter(x=>x.days<0).length;
+  new Notification('Atelier Pixart — '+(nb?nb+' dossier(s) en retard':'livraisons imminentes'),{body:L.slice(0,4).map(x=>`${x.d.id} ${x.d.client} (${x.days<0?'retard '+(-x.days)+' j':x.days===0?"aujourd'hui":'demain'})`).join('\n')+(L.length>4?'\n…':''),tag:'pixart-retards'});
+}
+setInterval(()=>notifierRetards(false),15*60*1000);setTimeout(()=>notifierRetards(false),4000);
 function changerEtape(id,e){const d=dossiers.find(x=>x.id===id);if(!d)return;d.etape=e;log(d,'Étape → '+e);d.hist[d.hist.length-1].pub=true;save();cloudPush(d);}
 function supprimer(id){if(confirm('Supprimer le dossier '+id+' ?')){dossiers=dossiers.filter(d=>d.id!==id);save();cloudDelete(id)}}
 
