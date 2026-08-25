@@ -143,6 +143,13 @@ textarea.in{min-height:70px;resize:vertical}
 .btn.big{padding:13px 18px;font-size:15px;flex:1;text-align:center;text-decoration:none}
 .btn.ok{background:var(--green);border-color:var(--green);color:#fff}
 .btn.wa{background:#25D366;border-color:#25D366;color:#fff}
+.sigpad{border:2px dashed var(--line);border-radius:8px;background:#fff;touch-action:none;width:100%;height:170px;display:block;cursor:crosshair}
+.sigwrap{position:relative}
+.sigwrap .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#B9B6AC;font-family:var(--cond);font-size:20px;letter-spacing:.08em;text-transform:uppercase;pointer-events:none}
+.sigwrap.on .ph{display:none}
+.sigcert{border:1px solid var(--line);border-radius:8px;background:#FAF9F5;padding:12px}
+.sigcert img{max-height:90px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:4px}
+.sigcert .k{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--mute);text-transform:uppercase}
 .codebox{font-family:var(--mono);font-size:12px;background:var(--ink);color:#B7F5D5;padding:12px;border-radius:6px;word-break:break-all;user-select:all}
 .pfoot{text-align:center;font-size:11px;color:var(--mute);margin-top:22px;font-family:var(--mono)}
 
@@ -254,6 +261,7 @@ textarea.in{min-height:70px;resize:vertical}
       </div>
       <div class="sect">Notes atelier (internes)</div>
       <textarea id="f_notes" class="in" placeholder="Matière, découpe, pose, remarques…"></textarea>
+      <div id="sigBlockAtelier" class="hidden"><div class="sect">Bon à tirer signé</div><div class="sigcert" id="f_sig"></div></div>
       <div id="histBlock" class="hidden"><div class="sect">Historique</div><ul class="hist" id="f_hist"></ul></div>
     </div>
     <div class="ft">
@@ -439,6 +447,9 @@ function ouvrirFiche(id){
   $('f_prio').value=d?.prio||'Normale';$('f_bat').value=d?.bat||'En attente';$('f_livraison').value=d?.livraison||'Retrait atelier';
   fillSel('f_op',['',...reglages.ops],d?.op||'');fillSel('f_machine',['',...reglages.mach],d?.machine||'');fillSel('f_etape',ETAPES,d?.etape||ETAPES[0]);
   previewBat();
+  const rp=d?.reponse;const sigOk=rp&&rp.ok&&/^https?:/.test(rp.comment||'');
+  $('sigBlockAtelier').classList.toggle('hidden',!sigOk);
+  if(sigOk)$('f_sig').innerHTML=`<div class="k">Signataire</div><div style="font-weight:700">${esc(rp.nom||'—')}</div><div class="k" style="margin-top:6px">Date et heure</div><div>${fdt(rp.t)}</div><img src="${esc(rp.comment)}" alt="signature" style="margin-top:8px"><div class="row" style="margin-top:10px"><button class="btn sm" onclick="certificatBat('${d.id}')">Imprimer le certificat</button><a class="btn sm" href="${esc(rp.comment)}" target="_blank">Ouvrir la signature</a></div>`;
   $('histBlock').classList.toggle('hidden',!d||!(d.hist||[]).length);
   if(d)$('f_hist').innerHTML=(d.hist||[]).slice().reverse().map(h=>`<li><time>${fdt(h.t)}</time><span>${esc(h.m)}</span></li>`).join('');
   $('mFiche').classList.remove('hidden');
@@ -461,7 +472,23 @@ async function chargerImageBat(inp){const f=inp.files[0];if(!f)return;$('batFile
     $('f_baturl').value='';previewBat();
   }catch(e){$('batFileHint').textContent='Fichier illisible : '+e.message}
 }
-async function uploadStorage(path,blob,type){const r=await fetch(reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/bat/'+path,{method:'POST',headers:{apikey:reglages.sbkey,Authorization:'Bearer '+reglages.sbkey,'Content-Type':type,'x-upsert':'true'},body:blob});if(!r.ok)throw new Error('upload : '+(await r.text()).slice(0,120));return reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/public/bat/'+path}
+async function uploadStorage(path,blob,type){return uploadStorageCfg(path,blob,type,reglages)}
+async function _uploadStorageOld(path,blob,type){const r=await fetch(reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/bat/'+path,{method:'POST',headers:{apikey:reglages.sbkey,Authorization:'Bearer '+reglages.sbkey,'Content-Type':type,'x-upsert':'true'},body:blob});if(!r.ok)throw new Error('upload : '+(await r.text()).slice(0,120));return reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/public/bat/'+path}
+let sigTrace=false;
+function initSignature(){const c=$('sigPad');if(!c)return;const w=$('sigWrap');
+  const fit=()=>{const r=c.getBoundingClientRect();const dpr=devicePixelRatio||1;c.width=r.width*dpr;c.height=r.height*dpr;const x=c.getContext('2d');x.scale(dpr,dpr);x.lineWidth=2.2;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#14171C'};
+  fit();addEventListener('resize',()=>{if(!sigTrace)fit()});
+  const x=c.getContext('2d');let draw=false;
+  const pos=e=>{const r=c.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return[t.clientX-r.left,t.clientY-r.top]};
+  const start=e=>{e.preventDefault();draw=true;sigTrace=true;w.classList.add('on');x.beginPath();x.moveTo(...pos(e))};
+  const move=e=>{if(!draw)return;e.preventDefault();x.lineTo(...pos(e));x.stroke()};
+  const end=()=>{draw=false};
+  ['mousedown','touchstart'].forEach(t=>c.addEventListener(t,start,{passive:false}));
+  ['mousemove','touchmove'].forEach(t=>c.addEventListener(t,move,{passive:false}));
+  ['mouseup','mouseleave','touchend','touchcancel'].forEach(t=>c.addEventListener(t,end));
+}
+function effacerSignature(){const c=$('sigPad');if(!c)return;c.getContext('2d').clearRect(0,0,c.width,c.height);sigTrace=false;$('sigWrap').classList.remove('on')}
+async function uploadStorageCfg(path,blob,type,cfg){const r=await fetch(cfg.sburl.replace(/\/$/,'')+'/storage/v1/object/bat/'+path,{method:'POST',headers:{apikey:cfg.sbkey,Authorization:'Bearer '+cfg.sbkey,'Content-Type':type,'x-upsert':'true'},body:blob});if(!r.ok)throw new Error('signature : '+(await r.text()).slice(0,120));return cfg.sburl.replace(/\/$/,'')+'/storage/v1/object/public/bat/'+path}
 function dataUrlToBlob(u){const [h,b]=u.split(',');const bin=atob(b);const a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:h.match(/:(.*?);/)[1]})}
 async function enregistrerFiche(){
   const v=k=>$('f_'+k).value.trim();
@@ -503,7 +530,7 @@ async function portailCloud(cfg){
   try{const j=await rpc('client_suivi',{p_id:cfg.id,p_token:cfg.tk},{sburl:cfg.u,sbkey:cfg.k});
     let pdfUrl=j.batPdf||'';
     if(!pdfUrl&&/\.jpg$/i.test(j.batUrl||'')){const c=j.batUrl.replace(/\.jpg$/i,'.pdf');try{const h=await fetch(c,{method:'HEAD'});if(h.ok)pdfUrl=c}catch(e){}}
-    rendrePortail({id:j.id,c:j.client,p:j.projet,q:j.qte,dl:j.deadline,e:ETAPES.indexOf(j.etape),b:j.bat,img:j.batUrl||'',pdf:pdfUrl,liv:j.livraison,h:(j.hist||[]).map(h=>[h.t,h.m]),tel:reglages.tel,mail:reglages.mail,tk:cfg.tk});
+    const rp=j.reponse||{};rendrePortail({id:j.id,c:j.client,p:j.projet,q:j.qte,dl:j.deadline,e:ETAPES.indexOf(j.etape),b:j.bat,img:j.batUrl||'',pdf:pdfUrl,sig:(rp.ok&&/^https?:/.test(rp.comment||''))?rp.comment:'',sigNom:rp.nom||'',sigT:rp.t||'',liv:j.livraison,h:(j.hist||[]).map(h=>[h.t,h.m]),tel:reglages.tel,mail:reglages.mail,tk:cfg.tk});
     $('portalBody').insertAdjacentHTML('beforeend','<p class="pfoot" style="margin-top:14px">Suivi en direct — actualisé toutes les 30 s</p>')}
   catch(e){$('vueAtelier').classList.add('hidden');$('vueClient').classList.remove('hidden');$('portalBody').innerHTML='<p>Lien de suivi invalide ou dossier supprimé.</p><p class="hint">'+esc(e.message)+'</p>'}
 }
@@ -517,11 +544,14 @@ function rendrePortail(p){
     <div class="batbox">${p.img?`<a href="${esc(p.pdf||p.img)}" target="_blank"><img src="${esc(p.img)}" alt="BAT"></a>`:'<p style="margin:0;color:var(--mute)">Le visuel vous a été transmis séparément (e-mail / WhatsApp).</p>'}${p.pdf?`<div style="margin-top:10px"><a class="btn" target="_blank" href="${esc(p.pdf)}">📄 Ouvrir le PDF complet</a></div>`:''}</div>`;
     if(batOuvert){
       batHtml+=`<div class="check"><input type="checkbox" id="pc"><label for="pc">Je valide l'orthographe, les dimensions, les couleurs et les quantités de ce visuel. Après validation, la fabrication est lancée et aucune modification n'est possible.</label></div>
-      <div style="margin-bottom:10px"><label class="f">Votre nom</label><input id="pn" class="in" placeholder="Nom / société"></div>
+      <div style="margin-bottom:10px"><label class="f">Nom et fonction du signataire</label><input id="pn" class="in" placeholder="Ex : Jean Payet, gérant"></div>
+      <div id="sigBlock" style="margin-bottom:10px"><label class="f">Signature (au doigt ou à la souris)</label>
+        <div class="sigwrap" id="sigWrap"><canvas id="sigPad" class="sigpad"></canvas><div class="ph">Signez ici</div></div>
+        <div class="row" style="margin-top:6px"><button class="btn sm" onclick="effacerSignature()">Effacer</button><span class="hint" style="margin:0">Votre signature, votre nom et l'horodatage valent bon à tirer.</span></div></div>
       <div id="pkoBox" class="hidden" style="margin-bottom:10px"><label class="f">Ce qu'il faut modifier</label><textarea id="pcm" class="in" placeholder="Ex : changer le numéro de téléphone, fond plus foncé…"></textarea></div>
       <div class="btnrow"><button class="btn big ok" onclick="portailValider(true)">✓ Valider le BAT</button><button class="btn big" onclick="portailValider(false)">Demander une modification</button></div>
       <div id="pres" class="hidden"></div>`;
-    } else if(p.b==='Validé') batHtml+=`<p class="badge b-ok" style="margin-top:10px">✓ BAT validé — fabrication en cours</p>`;
+    } else if(p.b==='Validé') batHtml+=`<div class="sigcert" style="margin-top:12px"><span class="badge b-ok">✓ BAT validé — fabrication en cours</span>${p.sig?`<div style="margin-top:10px"><div class="k">Signé par</div><div style="font-weight:700">${esc(p.sigNom||'')}</div><div class="k" style="margin-top:6px">Le</div><div>${fdt(p.sigT)}</div><img src="${esc(p.sig)}" alt="signature" style="margin-top:8px"></div>`:''}</div>`;
     else if(p.b==='Refusé') batHtml+=`<p class="badge b-ko" style="margin-top:10px">⚠ Modification en cours — un nouveau BAT vous sera envoyé</p>`;
   }
   $('portalBody').innerHTML=`
@@ -534,16 +564,26 @@ function rendrePortail(p){
     <div class="sect">Une question ?</div>
     <p style="margin:0;font-size:13px">${p.tel?'📞 '+esc(p.tel)+'<br>':''}${p.mail?'✉ '+esc(p.mail):''}${!p.tel&&!p.mail?'Contactez l\'atelier Pixart Pub 974.':''}</p>`;
   window._p=p;
+  if(batOuvert&&p.b!=='Sans BAT')setTimeout(initSignature,60);
 }
 async function portailValider(ok){
   const p=window._p;
   if(CL){
-    if(ok&&!$('pc').checked)return alert('Merci de cocher la case de validation.');
     if(!ok&&$('pkoBox').classList.contains('hidden')){$('pkoBox').classList.remove('hidden');$('pcm').focus();return}
     if(!ok&&!$('pcm').value.trim())return alert('Indiquez ce qu\'il faut modifier.');
-    try{await rpc('client_repondre',{p_id:CL.id,p_token:CL.tk,p_ok:ok,p_nom:$('pn').value.trim(),p_comment:$('pcm')?.value.trim()||''},{sburl:CL.u,sbkey:CL.k});
-      toast(ok?'BAT validé, merci !':'Demande transmise à l\'atelier');portailCloud(CL)}
-    catch(e){alert('Envoi impossible : '+e.message)}
+    if(ok){
+      if(!$('pc').checked)return alert('Merci de cocher la case de validation.');
+      if(!$('pn').value.trim())return alert('Indiquez le nom du signataire.');
+      if(!sigTrace)return alert('Merci de signer dans le cadre.');
+    }
+    const btns=document.querySelectorAll('.btnrow .btn');btns.forEach(x=>x.disabled=true);
+    try{
+      let sigUrl='';
+      if(ok){const blob=await new Promise(r=>document.getElementById('sigPad').toBlob(r,'image/png'));
+        sigUrl=await uploadStorageCfg(`${p.id}/signature-${Date.now()}.png`,blob,'image/png',{sburl:CL.u,sbkey:CL.k});}
+      await rpc('client_repondre',{p_id:CL.id,p_token:CL.tk,p_ok:ok,p_nom:$('pn').value.trim(),p_comment:ok?sigUrl:$('pcm').value.trim()},{sburl:CL.u,sbkey:CL.k});
+      toast(ok?'BAT signé, merci !':'Demande transmise à l\'atelier');portailCloud(CL)}
+    catch(e){btns.forEach(x=>x.disabled=false);alert('Envoi impossible : '+e.message)}
     return;
   }
   if(ok&&!$('pc').checked)return alert('Merci de cocher la case de validation.');
@@ -570,6 +610,19 @@ function exporterJSON(){dl('atelier-pixart-'+new Date().toISOString().slice(0,10
 function importerJSON(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=e=>{try{const j=JSON.parse(e.target.result);if(!confirm(`Remplacer les données actuelles par ${j.dossiers.length} dossier(s) ?`))return;dossiers=j.dossiers||[];if(j.reglages){reglages=j.reglages;localStorage.setItem(LSR,JSON.stringify(reglages))}save();toast('Restauré');if(cloudOn()&&confirm('Envoyer aussi ces dossiers vers le cloud ?'))dossiers.forEach(cloudPush)}catch(x){alert('Fichier invalide')}};r.readAsText(f);inp.value=''}
 function exporterCSV(){const H=['OF','Créé','Client','Contact','Travail','Qté','Réf devis','Délai','Priorité','Opérateur','Machine','Étape','BAT','Remise','Notes'];const rows=dossiers.map(d=>[d.id,fd(d.cree),d.client,d.contact,d.projet,d.qte,d.ref,fd(d.deadline),d.prio,d.op,d.machine,d.etape,d.bat,d.livraison,d.notes].map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(';'));dl('atelier-pixart.csv','\ufeff'+H.join(';')+'\n'+rows.join('\n'),'text/csv;charset=utf-8')}
 
+/* =================== CERTIFICAT BAT =================== */
+function certificatBat(id){
+  const d=dossiers.find(x=>x.id===id);const rp=d?.reponse||{};
+  $('printsheet').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #000;padding-bottom:6px"><div><h1>BON À TIRER SIGNÉ</h1><div>Pixart Pub 974 — Ravine des Cabris, Saint-Pierre (974)</div></div><div class="ofn">${d.id}</div></div>
+  <table><tr><th>Client</th><td>${esc(d.client)}</td><th>Réf devis</th><td>${esc(d.ref||'')}</td></tr>
+  <tr><th>Travail</th><td colspan="3">${esc(d.projet)}${d.qte?' — quantité '+esc(d.qte):''}</td></tr>
+  <tr><th>Signataire</th><td>${esc(rp.nom||'')}</td><th>Date et heure</th><td>${fdt(rp.t)}</td></tr></table>
+  <p style="margin-top:6mm;font-size:10pt">Le signataire déclare avoir vérifié et approuvé l'orthographe, les dimensions, les couleurs et les quantités du visuel ci-dessous. La fabrication est lancée sur cette base ; aucune modification ne pourra être demandée après cette validation.</p>
+  <div style="display:flex;gap:8mm;margin-top:6mm"><div><div style="font-size:9pt">Signature du client</div>${/^https?:/.test(rp.comment||'')?`<img src="${esc(rp.comment)}" style="max-height:35mm;border:1px solid #000">`:'<div style="width:70mm;height:30mm;border:1px solid #000"></div>'}</div>
+  <div><div style="font-size:9pt">Visuel validé</div>${d.batUrl?`<img src="${esc(d.batUrl)}" style="max-height:60mm;border:1px solid #000">`:''}</div></div>
+  <p style="font-size:8pt;margin-top:6mm">Validation électronique horodatée — dossier ${d.id} · jeton ${esc(d.token||'')}</p>`;
+  window.print();
+}
 /* =================== FICHE OF IMPRIMABLE =================== */
 function imprimerOF(id){
   const d=dossiers.find(x=>x.id===id);const url=lienClient(d);
