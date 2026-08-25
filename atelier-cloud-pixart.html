@@ -306,7 +306,7 @@ const COULEURS=['#E8A317','#0EAD69','#1F6FEB','#7C3AED','#FF4A1C','#6B7280'];
 const LS='pixart_atelier_v2', LSR='pixart_atelier_reglages';
 
 let dossiers=JSON.parse(localStorage.getItem(LS)||'[]');
-let reglages=Object.assign({sburl:'',sbkey:'',akey:'',base:'',ops:['Mikael','David','Hubert','Audrey'],mach:['Traceur / plotter','Impression UV','DTF','Laser','CNC fraisage','Impression 3D','Table de découpe','Pose'],tel:'',mail:''},JSON.parse(localStorage.getItem(LSR)||'{}'));
+let reglages=Object.assign({sburl:'https://mhzuwbcmotldwnjathvi.supabase.co',sbkey:'sb_publishable_XX1QzeaHX9AB4EwAzLHUvw_R_Tn_7JC',akey:'',base:'https://pix974.github.io/atelier/atelier-cloud-pixart.html',ops:['Mikael','Audrey','Christopher'],mach:['Traceur / plotter','Impression UV','DTF','Laser','CNC fraisage','Impression 3D','Table de découpe','Pose'],tel:'',mail:''},JSON.parse(localStorage.getItem(LSR)||'{}'));
 let filtreEtape='';
 
 const $=id=>document.getElementById(id);
@@ -534,6 +534,7 @@ function imprimerOF(id){
     dossiers=[{id:nextId(),cree:now(),token:'DEMO01',client:'Boulangerie Artisanale',contact:'0692 00 00 00',projet:'Bâche 510 g 300×100 cm avec œillets',qte:'1',ref:'',deadline:new Date(Date.now()+3*864e5).toISOString().slice(0,10),prio:'Normale',op:'David',machine:'Impression UV',etape:ETAPES[0],livraison:'Retrait atelier',bat:'En attente',batUrl:'https://images.unsplash.com/photo-1542744094-3a31b272c490?w=900',notes:'Exemple — à supprimer',hist:[{t:now(),m:'Dossier créé',pub:true}]}];
     localStorage.setItem(LS,JSON.stringify(dossiers));
   }
+  if(cloudOn()&&!reglages.akey){const k=prompt('Bienvenue dans l\'atelier Pixart Pub 974.\nEntrez la clé atelier (demandez-la à Mikael) :');if(k){reglages.akey=k.trim();localStorage.setItem(LSR,JSON.stringify(reglages))}}
   rendre();cloudPull(true);setInterval(()=>cloudPull(true),60000);
   document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.overlay').forEach(o=>o.classList.add('hidden'))});
 })();
