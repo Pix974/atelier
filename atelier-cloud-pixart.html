@@ -208,9 +208,7 @@ textarea.in{min-height:70px;resize:vertical}
 
   <div class="card">
     <table>
-      <thead><tr>
-        <th>OF · Création</th><th>Client · Travail</th><th>Délai</th><th>BAT</th><th>Opérateur · Machine</th><th>Étape</th><th style="text-align:right">Actions</th>
-      </tr></thead>
+      <thead><tr id="thead"></tr></thead>
       <tbody id="tbody"></tbody>
     </table>
     <div id="emptyState" class="empty hidden"><b>Aucun dossier ici</b>Créez un OF ou changez les filtres.</div>
@@ -332,6 +330,8 @@ const LS='pixart_atelier_v2', LSR='pixart_atelier_reglages';
 let dossiers=JSON.parse(localStorage.getItem(LS)||'[]');
 let reglages=Object.assign({w3f:'',sburl:'https://mhzuwbcmotldwnjathvi.supabase.co',sbkey:'sb_publishable_XX1QzeaHX9AB4EwAzLHUvw_R_Tn_7JC',akey:'',base:'https://pix974.github.io/atelier/atelier-cloud-pixart.html',ops:['Mikael','Audrey','Christopher'],mach:['Traceur / plotter','Impression UV','DTF','Laser','CNC fraisage','Impression 3D','Table de découpe','Pose'],tel:'',mail:''},JSON.parse(localStorage.getItem(LSR)||'{}'));
 let filtreEtape='';
+let tri={col:'',dir:1};
+function trier(c){if(!c){tri={col:'',dir:1}}else if(tri.col===c){tri.dir=-tri.dir}else{tri={col:c,dir:c==='cree'||c==='deadline'?-1:1}}rendre()}
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -395,7 +395,11 @@ function rendre(){
     if(fo&&d.op!==fo)return false; if(fb&&d.bat!==fb)return false;
     return !q||[d.id,d.client,d.projet,d.op,d.machine,d.ref,d.notes].join(' ').toLowerCase().includes(q);
   });
-  list.sort((a,b)=>(b.prio==='Urgente')-(a.prio==='Urgente')||(a.deadline||'9').localeCompare(b.deadline||'9'));
+  const G={cree:d=>d.id||'',client:d=>((d.client||'')+' '+(d.projet||'')).toLowerCase(),deadline:d=>d.deadline||'9999-99-99',bat:d=>d.bat||'',op:d=>((d.op||'')+' '+(d.machine||'')).toLowerCase(),etape:d=>d.etape||''};
+  if(tri.col&&G[tri.col])list.sort((a,b)=>{const x=G[tri.col](a),y=G[tri.col](b);return (x>y?1:x<y?-1:0)*tri.dir});
+  else list.sort((a,b)=>(b.prio==='Urgente')-(a.prio==='Urgente')||(a.deadline||'9').localeCompare(b.deadline||'9'));
+  const fl=c=>tri.col===c?(tri.dir>0?' ▲':' ▼'):'';
+  $('thead').innerHTML=[['cree','OF · Création'],['client','Client · Travail'],['deadline','Délai'],['bat','BAT'],['op','Opérateur · Machine'],['etape','Étape']].map(([c,t])=>`<th style="cursor:pointer;${tri.col===c?'color:var(--orange)':''}" onclick="trier('${c}')" title="Trier">${t}${fl(c)}</th>`).join('')+'<th style="text-align:right">'+(tri.col?'<button class="btn sm" onclick="trier(\'\')">Tri auto</button>':'Actions')+'</th>';
   $('countLbl').textContent=list.length+' dossier'+(list.length>1?'s':'');
   $('emptyState').classList.toggle('hidden',list.length>0);
   $('tbody').innerHTML=list.map(d=>{
