@@ -256,7 +256,7 @@ textarea.in{min-height:70px;resize:vertical}
       <div class="sect">BAT</div>
       <div class="grid">
         <div><label class="f">Statut BAT</label><select id="f_bat" class="in"><option>En attente</option><option>Validé</option><option>Refusé</option><option>Sans BAT</option></select></div>
-        <div><label class="f">Fichier BAT (PDF, JPG, PNG)</label><input type="file" accept="image/*,.pdf,application/pdf" class="in" onchange="chargerImageBat(this)"><div class="hint" id="batFileHint">PDF : la 1ʳᵉ page sert d'aperçu, le PDF complet est joint pour le client.</div></div>
+        <div><label class="f">Fichier BAT (PDF, JPG, PNG)</label><input type="file" accept="image/*,.pdf,application/pdf" class="in" multiple onchange="chargerImageBat(this)"><div class="hint" id="batFileHint">PDF : la 1ʳᵉ page sert d'aperçu, le PDF complet est joint pour le client.</div></div>
         <div class="full"><label class="f">ou URL image BAT (Drive, Dropbox, site…)</label><input id="f_baturl" class="in" placeholder="https://…" oninput="previewBat()"><img id="f_batprev" class="thumb hidden" alt=""><div id="f_batpdf" class="hint hidden"></div></div>
       </div>
       <div class="sect">Notes atelier (internes)</div>
@@ -449,7 +449,7 @@ function supprimer(id){if(confirm('Supprimer le dossier '+id+' ?')){dossiers=dos
 let imgTemp='',pdfTemp=null,pdfKeep='';
 function fillSel(id,arr,val){$(id).innerHTML=arr.map(o=>`<option ${o===val?'selected':''}>${esc(o)}</option>`).join('')}
 function ouvrirFiche(id){
-  const d=id?dossiers.find(x=>x.id===id):null;imgTemp='';pdfTemp=null;pdfKeep=d?.batPdf||'';
+  const d=id?dossiers.find(x=>x.id===id):null;imgTemp='';pdfTemp=null;pdfKeep=d?.batPdf||'';batNew=[];batOld=(d?.bats||[]).slice();
   $('ficheTitre').textContent=d?d.id+' — '+d.client:'Nouvel ordre de fabrication';
   $('f_id').value=d?d.id:'';
   ['client','contact','projet','qte','ref','deadline','notes','baturl'].forEach(k=>$('f_'+k).value=d?(d[k==='baturl'?'batUrl':k]||''):'');
@@ -463,30 +463,41 @@ function ouvrirFiche(id){
   if(d)$('f_hist').innerHTML=(d.hist||[]).slice().reverse().map(h=>`<li><time>${fdt(h.t)}</time><span>${esc(h.m)}</span></li>`).join('');
   $('mFiche').classList.remove('hidden');
 }
-function previewBat(){const u=imgTemp||$('f_baturl').value;const p=$('f_batprev');p.src=u||'';p.classList.toggle('hidden',!u);
-  const pp=$('f_batpdf');const pdf=pdfTemp?pdfTemp.name:pdfKeep;pp.classList.toggle('hidden',!pdf);pp.innerHTML=pdf?'📄 PDF joint : '+(pdfTemp?esc(pdfTemp.name)+' (à envoyer)':`<a href="${esc(pdfKeep)}" target="_blank">ouvrir</a>`)+' <button class="btn sm" onclick="pdfTemp=null;pdfKeep=\'\';previewBat()">retirer</button>':''}
+function previewBat(){
+  const u=$('f_baturl').value;const p=$('f_batprev');p.src=u||'';p.classList.toggle('hidden',!u);
+  const box=$('f_batpdf');const items=[...batOld.map((b,i)=>[b,'old',i]),...batNew.map((b,i)=>[b,'new',i])];
+  box.classList.toggle('hidden',!items.length);
+  box.innerHTML=items.map(([b,src,i])=>`<div class="row" style="align-items:center;gap:8px;padding:4px 0;border-top:1px dotted var(--line)">
+    <img src="${esc(b.img)}" style="height:44px;border:1px solid var(--line);border-radius:4px;background:#fff">
+    <span style="flex:1">${esc(b.nom||'visuel '+(i+1))}${b.pdf||b.pdfUrl?' · PDF':''}${src==='new'?' <b>(à envoyer)</b>':''}</span>
+    <button class="btn sm danger" onclick="retirerBat('${src}',${i})">retirer</button></div>`).join('');
+}
 function compresser(im){const c=document.createElement('canvas');const s=Math.min(1,1400/Math.max(im.width,im.height));c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82)}
 let pdfjsReady=null;
 function chargerPdfjs(){if(pdfjsReady)return pdfjsReady;pdfjsReady=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';sc.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok()};sc.onerror=ko;document.head.appendChild(sc)});return pdfjsReady}
-async function chargerImageBat(inp){const f=inp.files[0];if(!f)return;$('batFileHint').textContent='Chargement…';
-  try{
-    if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
-      await chargerPdfjs();const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;const page=await pdf.getPage(1);
-      const vp0=page.getViewport({scale:1});const sc=1400/Math.max(vp0.width,vp0.height);const vp=page.getViewport({scale:sc});
-      const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-      imgTemp=c.toDataURL('image/jpeg',.82);pdfTemp=f;pdfKeep='';$('batFileHint').textContent=`PDF ${pdf.numPages} page(s) — aperçu de la page 1 généré.`;
-    }else{
-      const im=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=URL.createObjectURL(f)});imgTemp=compresser(im);$('batFileHint').textContent='Image prête.';
-    }
-    $('f_baturl').value='';previewBat();
-  }catch(e){$('batFileHint').textContent='Fichier illisible : '+e.message}
+let batNew=[],batOld=[];
+async function fichierVersBat(f){
+  if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
+    await chargerPdfjs();const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;const page=await pdf.getPage(1);
+    const vp0=page.getViewport({scale:1});const sc=1400/Math.max(vp0.width,vp0.height);const vp=page.getViewport({scale:sc});
+    const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    return {img:c.toDataURL('image/jpeg',.82),pdf:f,nom:f.name,pages:pdf.numPages};
+  }
+  const im=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=URL.createObjectURL(f)});
+  return {img:compresser(im),pdf:null,nom:f.name,pages:1};
 }
+async function chargerImageBat(inp){
+  const fs=[...inp.files];if(!fs.length)return;$('batFileHint').textContent='Chargement de '+fs.length+' fichier(s)…';
+  for(const f of fs){try{batNew.push(await fichierVersBat(f))}catch(e){$('batFileHint').textContent=f.name+' illisible : '+e.message}}
+  $('batFileHint').textContent=(batNew.length+batOld.length)+' visuel(s) sur ce BAT.';inp.value='';previewBat();
+}
+function retirerBat(src,i){if(src==='new')batNew.splice(i,1);else batOld.splice(i,1);previewBat()}
 async function uploadStorage(path,blob,type){return uploadStorageCfg(path,blob,type,reglages)}
 async function _uploadStorageOld(path,blob,type){const r=await fetch(reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/bat/'+path,{method:'POST',headers:{apikey:reglages.sbkey,Authorization:'Bearer '+reglages.sbkey,'Content-Type':type,'x-upsert':'true'},body:blob});if(!r.ok)throw new Error('upload : '+(await r.text()).slice(0,120));return reglages.sburl.replace(/\/$/,'')+'/storage/v1/object/public/bat/'+path}
 async function notifierAtelier(p,ok,nom,comment,sigUrl){
   if(!CL||!CL.w)return;
   const sujet=(ok?'✅ BAT SIGNÉ — ':'⚠️ MODIFICATION DEMANDÉE — ')+p.id+' · '+p.c;
-  const corps=[ok?'Le client a signé le bon à tirer.':'Le client demande une modification du BAT.','','Dossier : '+p.id,'Client : '+p.c,'Travail : '+p.p,'Signataire : '+(nom||'—'),'Date : '+new Date().toLocaleString('fr-FR'),comment?('Demande : '+comment):'','--- PIÈCES ---',sigUrl?('Signature du client : '+sigUrl):'',p.img?('Visuel BAT validé : '+p.img):'',p.pdf?('PDF complet : '+p.pdf):'',('Portail de suivi : '+location.href),'',ok?'Le dossier est passé en « À lancer » dans l\'atelier.':'Le dossier attend un nouveau BAT.'].filter(Boolean).join('\n');
+  const corps=[ok?'Le client a signé le bon à tirer.':'Le client demande une modification du BAT.','','Dossier : '+p.id,'Client : '+p.c,'Travail : '+p.p,'Signataire : '+(nom||'—'),'Date : '+new Date().toLocaleString('fr-FR'),comment?('Demande : '+comment):'','--- PIÈCES ---',sigUrl?('Signature du client : '+sigUrl):'',...(p.vis&&p.vis.length?p.vis.map((v,i)=>'Visuel '+(i+1)+' : '+v.img+(v.pdf?' (PDF : '+v.pdf+')':'')):[p.img?('Visuel BAT validé : '+p.img):'']),('Portail de suivi : '+location.href),'',ok?'Le dossier est passé en « À lancer » dans l\'atelier.':'Le dossier attend un nouveau BAT.'].filter(Boolean).join('\n');
   try{await fetch('https://api.web3forms.com/submit',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({access_key:CL.w,subject:sujet,from_name:'Portail client Pixart',name:nom||p.c,email:CL.m||'noreply@pixart.re',message:corps})})}catch(e){}
 }
 let sigTrace=false;
@@ -513,12 +524,19 @@ async function enregistrerFiche(){
   const old={etape:d.etape,bat:d.bat};
   Object.assign(d,{client:v('client'),contact:v('contact'),projet:v('projet'),qte:v('qte'),ref:v('ref'),deadline:v('deadline'),prio:$('f_prio').value,op:$('f_op').value,machine:$('f_machine').value,etape:$('f_etape').value,livraison:$('f_livraison').value,bat:$('f_bat').value,notes:v('notes')});
   try{
-    if(imgTemp){
-      if(cloudOn()){toast('Envoi du BAT…');const stamp=Date.now();d.batUrl=await uploadStorage(`${d.id}/bat-${stamp}.jpg`,dataUrlToBlob(imgTemp),'image/jpeg');
-        if(pdfTemp)d.batPdf=await uploadStorage(`${d.id}/bat-${stamp}.pdf`,pdfTemp,'application/pdf');else if(!pdfKeep)d.batPdf='';}
-      else{d.batUrl=imgTemp;if(pdfTemp)alert('Sans cloud, le PDF ne peut pas être joint (seul l\'aperçu est conservé).');}
-    }else if(v('baturl'))d.batUrl=v('baturl');else if(!(d.batUrl||'').startsWith('data:'))d.batUrl='';
-    if(!pdfTemp&&!pdfKeep)d.batPdf='';
+    if(batNew.length&&!cloudOn())return alert('Cloud non configuré : impossible d\'envoyer les visuels.');
+    const bats=batOld.slice();
+    if(batNew.length){toast('Envoi de '+batNew.length+' visuel(s)…');
+      for(let i=0;i<batNew.length;i++){const b=batNew[i];const stamp=Date.now()+'-'+i;
+        const img=await uploadStorage(`${d.id}/bat-${stamp}.jpg`,dataUrlToBlob(b.img),'image/jpeg');
+        const pdfU=b.pdf?await uploadStorage(`${d.id}/bat-${stamp}.pdf`,b.pdf,'application/pdf'):'';
+        bats.push({img,pdfUrl:pdfU,nom:b.nom||('visuel '+(i+1))});}
+    }
+    d.bats=bats;
+    if(bats.length){d.batUrl=bats[0].img;d.batPdf=bats[0].pdfUrl||''}
+    else if(v('baturl')){d.batUrl=v('baturl');d.batPdf=''}
+    else{d.batUrl='';d.batPdf=''}
+    batNew=[];batOld=bats.slice();
   }catch(e){return alert('Fichier BAT : '+e.message)}
   if(!neuf&&old.etape!==d.etape){log(d,'Étape → '+d.etape);d.hist[d.hist.length-1].pub=true}
   if(!neuf&&old.bat!==d.bat){log(d,'BAT → '+d.bat);d.hist[d.hist.length-1].pub=true}
@@ -543,9 +561,15 @@ let CL=null; // {id,tk,u,k}
 async function portailCloud(cfg){
   CL=cfg;
   try{const j=await rpc('client_suivi',{p_id:cfg.id,p_token:cfg.tk},{sburl:cfg.u,sbkey:cfg.k});
-    let pdfUrl=j.batPdf||'';
-    if(!pdfUrl&&/\.jpg$/i.test(j.batUrl||'')){const c=j.batUrl.replace(/\.jpg$/i,'.pdf');try{const h=await fetch(c,{method:'HEAD'});if(h.ok)pdfUrl=c}catch(e){}}
-    const rp=j.reponse||{};rendrePortail({id:j.id,c:j.client,p:j.projet,q:j.qte,dl:j.deadline,e:ETAPES.indexOf(j.etape),b:j.bat,img:j.batUrl||'',pdf:pdfUrl,sig:(rp.ok&&/^https?:/.test(rp.comment||''))?rp.comment:'',sigNom:rp.nom||'',sigT:rp.t||'',liv:j.livraison,h:(j.hist||[]).map(h=>[h.t,h.m]),tel:cfg.t||reglages.tel,mail:cfg.m||reglages.mail,tk:cfg.tk});
+    let visuels=[];
+    try{const lr=await fetch(cfg.u.replace(/\/$/,'')+'/storage/v1/object/list/bat',{method:'POST',headers:{'Content-Type':'application/json',apikey:cfg.k,Authorization:'Bearer '+cfg.k},body:JSON.stringify({prefix:cfg.id+'/',limit:100,sortBy:{column:'name',order:'asc'}})});
+      if(lr.ok){const files=(await lr.json()).map(f=>f.name).filter(n=>n.startsWith('bat-'));
+        const base=cfg.u.replace(/\/$/,'')+'/storage/v1/object/public/bat/'+cfg.id+'/';
+        files.filter(n=>/\.jpg$/i.test(n)).forEach(n=>{const pdf=files.includes(n.replace(/\.jpg$/i,'.pdf'));visuels.push({img:base+n,pdf:pdf?base+n.replace(/\.jpg$/i,'.pdf'):''})});}
+    }catch(e){}
+    if(!visuels.length&&j.batUrl)visuels=[{img:j.batUrl,pdf:j.batPdf||''}];
+    const pdfUrl=visuels[0]?.pdf||'';
+    const rp=j.reponse||{};rendrePortail({id:j.id,c:j.client,p:j.projet,q:j.qte,dl:j.deadline,e:ETAPES.indexOf(j.etape),b:j.bat,img:visuels[0]?.img||j.batUrl||'',pdf:pdfUrl,vis:visuels,sig:(rp.ok&&/^https?:/.test(rp.comment||''))?rp.comment:'',sigNom:rp.nom||'',sigT:rp.t||'',liv:j.livraison,h:(j.hist||[]).map(h=>[h.t,h.m]),tel:cfg.t||reglages.tel,mail:cfg.m||reglages.mail,tk:cfg.tk});
     $('portalBody').insertAdjacentHTML('beforeend','<p class="pfoot" style="margin-top:14px">Suivi en direct — actualisé toutes les 30 s</p>')}
   catch(e){$('vueAtelier').classList.add('hidden');$('vueClient').classList.remove('hidden');$('portalBody').innerHTML='<p>Lien de suivi invalide ou dossier supprimé.</p><p class="hint">'+esc(e.message)+'</p>'}
 }
@@ -555,8 +579,9 @@ function rendrePortail(p){
   const batOuvert=p.b==='En attente';
   let batHtml='';
   if(p.b!=='Sans BAT'){
-    batHtml=`<div class="sect">Votre maquette (BAT)</div>
-    <div class="batbox">${p.img?`<a href="${esc(p.pdf||p.img)}" target="_blank"><img src="${esc(p.img)}" alt="BAT"></a>`:'<p style="margin:0;color:var(--mute)">Le visuel vous a été transmis séparément (e-mail / WhatsApp).</p>'}${p.pdf?`<div style="margin-top:10px"><a class="btn" target="_blank" href="${esc(p.pdf)}">📄 Ouvrir le PDF complet</a></div>`:''}</div>`;
+    const V=p.vis&&p.vis.length?p.vis:(p.img?[{img:p.img,pdf:p.pdf||''}]:[]);
+    batHtml=`<div class="sect">Votre maquette (BAT)${V.length>1?' — '+V.length+' visuels':''}</div>
+    <div class="batbox">${V.length?V.map((v,i)=>`<div style="margin-bottom:12px"><a href="${esc(v.pdf||v.img)}" target="_blank"><img src="${esc(v.img)}" alt="BAT ${i+1}"></a>${V.length>1?`<div class="hint">Visuel ${i+1} / ${V.length}</div>`:''}${v.pdf?`<div style="margin-top:6px"><a class="btn" target="_blank" href="${esc(v.pdf)}">📄 Ouvrir le PDF</a></div>`:''}</div>`).join(''):'<p style="margin:0;color:var(--mute)">Le visuel vous a été transmis séparément (e-mail / WhatsApp).</p>'}</div>`;
     if(batOuvert){
       batHtml+=`<div class="check"><input type="checkbox" id="pc"><label for="pc">Je valide l'orthographe, les dimensions, les couleurs et les quantités de ce visuel. Après validation, la fabrication est lancée et aucune modification n'est possible.</label></div>
       <div style="margin-bottom:10px"><label class="f">Nom et fonction du signataire</label><input id="pn" class="in" placeholder="Ex : Jean Payet, gérant"></div>
@@ -635,7 +660,7 @@ function certificatBat(id){
   <tr><th>Signataire</th><td>${esc(rp.nom||'')}</td><th>Date et heure</th><td>${fdt(rp.t)}</td></tr></table>
   <p style="margin-top:6mm;font-size:10pt">Le signataire déclare avoir vérifié et approuvé l'orthographe, les dimensions, les couleurs et les quantités du visuel ci-dessous. La fabrication est lancée sur cette base ; aucune modification ne pourra être demandée après cette validation.</p>
   <div style="display:flex;gap:8mm;margin-top:6mm"><div><div style="font-size:9pt">Signature du client</div>${/^https?:/.test(rp.comment||'')?`<img src="${esc(rp.comment)}" style="max-height:35mm;border:1px solid #000">`:'<div style="width:70mm;height:30mm;border:1px solid #000"></div>'}</div>
-  <div><div style="font-size:9pt">Visuel validé</div>${d.batUrl?`<img src="${esc(d.batUrl)}" style="max-height:60mm;border:1px solid #000">`:''}</div></div>
+  <div><div style="font-size:9pt">Visuel(s) validé(s)</div>${(d.bats&&d.bats.length?d.bats:(d.batUrl?[{img:d.batUrl}]:[])).map(b=>`<img src="${esc(b.img)}" style="max-height:60mm;border:1px solid #000;margin-right:4mm">`).join('')}</div></div>
   <p style="font-size:8pt;margin-top:6mm">Validation électronique horodatée — dossier ${d.id} · jeton ${esc(d.token||'')}</p>`;
   window.print();
 }
