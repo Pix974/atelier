@@ -184,6 +184,7 @@ textarea.in{min-height:70px;resize:vertical}
   <div class="toolbar">
     <span id="syncLbl" class="btn ghost" style="cursor:default">● hors ligne</span>
     <button class="btn ghost" onclick="ouvrirReglages()">⚙ Réglages</button>
+    <button class="btn ghost" onclick="lienAtelier()" title="Copier un lien qui installe la clé atelier sur un autre poste">Lien équipe</button>
     <button class="btn ghost" onclick="exporterCSV()">CSV</button>
     <button class="btn ghost" onclick="exporterJSON()">Sauvegarde</button>
     <button class="btn ghost" onclick="document.getElementById('fileImport').click()">Restaurer</button>
@@ -649,6 +650,7 @@ async function portailValider(ok){
 
 /* =================== RÉGLAGES / EXPORT =================== */
 function ouvrirReglages(){$('r_w3f').value=reglages.w3f||'';$('r_sburl').value=reglages.sburl||'';$('r_sbkey').value=reglages.sbkey||'';$('r_akey').value=reglages.akey||'';$('r_base').value=reglages.base;$('r_ops').value=reglages.ops.join('\n');$('r_mach').value=reglages.mach.join('\n');$('r_tel').value=reglages.tel;$('r_mail').value=reglages.mail;$('mReglages').classList.remove('hidden')}
+function lienAtelier(){const u=(reglages.base||location.href.split('#')[0])+'#cle='+encodeURIComponent(reglages.akey||'');copier(u);toast('Lien d\'accès atelier copié')}
 function enregistrerReglages(){const L=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);reglages={w3f:$('r_w3f').value.trim(),sburl:$('r_sburl').value.trim(),sbkey:$('r_sbkey').value.trim(),akey:$('r_akey').value.trim(),base:$('r_base').value.trim(),ops:L('r_ops'),mach:L('r_mach'),tel:$('r_tel').value.trim(),mail:$('r_mail').value.trim()};localStorage.setItem(LSR,JSON.stringify(reglages));fermer('mReglages');rendre();toast('Réglages enregistrés');cloudPull()}
 function dl(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click()}
 function exporterJSON(){dl('atelier-pixart-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({dossiers,reglages},null,2),'application/json')}
@@ -687,6 +689,8 @@ function imprimerOF(id){
 
 /* =================== INIT =================== */
 (function(){
+  const mk=location.hash.match(/#cle=([^&]+)/);
+  if(mk){try{const k=decodeURIComponent(mk[1]);reglages.akey=k;localStorage.setItem(LSR,JSON.stringify(reglages));history.replaceState(null,'',location.pathname);}catch(e){}}
   const mc=location.hash.match(/#of=([A-Za-z0-9_-]+)/);
   if(mc){try{const cfg=JSON.parse(b64d(mc[1]));portailCloud(cfg);setInterval(()=>{if(!$('pkoBox')||$('pkoBox').classList.contains('hidden'))portailCloud(cfg)},30000)}catch(e){document.body.innerHTML='<p style="padding:40px;font-family:sans-serif">Lien de suivi invalide.</p>'}return}
   const m=location.hash.match(/#suivi=([A-Za-z0-9_-]+)/);
